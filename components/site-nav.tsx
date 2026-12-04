@@ -7,6 +7,7 @@ import { APP_NAME } from "@/lib/config";
 const links = [
   { href: "/", label: "Discover" },
   { href: "/roadmap", label: "Roadmap" },
+  { href: "/agent", label: "Agent" },
 ];
 
 export function SiteNav() {

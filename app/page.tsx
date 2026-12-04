@@ -25,21 +25,56 @@ type Result = {
   }[];
 };
 
+type Opportunity = {
+  title: string;
+  org: string;
+  kind: string;
+  url: string;
+  deadline: string;
+  reason: string;
+};
+
 export default function Home() {
   const [form, setForm] = useState({
     fullName: "",
     education: "",
     interests: "",
     goal: "",
+    location: "",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [opps, setOpps] = useState<Opportunity[] | null>(null);
+  const [oppsLoading, setOppsLoading] = useState(false);
+  const [oppsError, setOppsError] = useState<string | null>(null);
+  const [oppsNote, setOppsNote] = useState("");
+
+  async function loadOpportunities(location: string) {
+    setOppsLoading(true);
+    setOppsError(null);
+    try {
+      const res = await fetch("/api/opportunities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Could not load opportunities");
+      setOpps(json.opportunities);
+      setOppsNote(json.note ?? "");
+    } catch (err) {
+      setOppsError(err instanceof Error ? err.message : "Could not load opportunities");
+    } finally {
+      setOppsLoading(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setOpps(null);
     try {
       const supabase = createClient();
       const { data } = await supabase.auth.getSession();
@@ -55,6 +90,7 @@ export default function Home() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Something went wrong");
       setResult(json);
+      loadOpportunities(form.location);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -66,38 +102,46 @@ export default function Home() {
     setForm({ ...form, [k]: e.target.value });
 
   return (
-    <main className="mx-auto max-w-3xl space-y-8 p-6 py-12">
+    <main
+      className="mx-auto max-w-3xl space-y-10 p-6 py-12"
+      style={{
+        fontFamily:
+          "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+      }}
+    >
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">{APP_NAME}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight">{APP_NAME}</h1>
         <p className="text-muted-foreground">
-          Tell us about yourself. We will map your skills and suggest career paths.
+          Your AI career operating system. Any field, any goal: get a skill map, career paths
+          and real opportunities.
         </p>
       </header>
 
       <Card>
         <CardHeader>
-          <CardTitle>Discover</CardTitle>
-          <CardDescription>Step 1 of your career plan</CardDescription>
+          <CardTitle>1. Discover</CardTitle>
+          <CardDescription>Tell us where you are today</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-3">
             <Input placeholder="Your name" value={form.fullName} onChange={set("fullName")} required />
             <Input
-              placeholder="Education (e.g. Class 12 MPC, B.Tech CSE year 1)"
+              placeholder="Education (e.g. Class 12 MPC, BBA year 2, B.A. Political Science)"
               value={form.education}
               onChange={set("education")}
               required
             />
             <Input
-              placeholder="Interests, separated by commas (e.g. AI, design, music)"
+              placeholder="Interests, separated by commas (e.g. diplomacy, economics, music)"
               value={form.interests}
               onChange={set("interests")}
               required
             />
+            <Input placeholder="Goal role (optional)" value={form.goal} onChange={set("goal")} />
             <Input
-              placeholder="Goal role (optional)"
-              value={form.goal}
-              onChange={set("goal")}
+              placeholder="Country or city (optional)"
+              value={form.location}
+              onChange={set("location")}
             />
             <Button type="submit" disabled={loading}>
               {loading ? "Analysing..." : "Discover my paths"}
@@ -108,16 +152,25 @@ export default function Home() {
       </Card>
 
       {result && (
-        <section className="space-y-6">
-          <p>{result.summary}</p>
+        <section className="space-y-10">
+          <p className="text-lg">{result.summary}</p>
 
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h2 className="text-xl font-semibold">Your skills</h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               {result.skills.map((s) => (
-                <Badge key={s.name} variant="secondary">
-                  {s.name} · {s.level}/5
-                </Badge>
+                <div key={s.name} className="space-y-1">
+                  <div className="flex justify-between text-sm">
+                    <span>{s.name}</span>
+                    <span className="text-muted-foreground">{s.level}/5</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-muted">
+                    <div
+                      className="h-2 rounded-full bg-foreground"
+                      style={{ width: `${s.level * 20}%` }}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -145,6 +198,55 @@ export default function Home() {
                       </Badge>
                     ))}
                   </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-xl font-semibold">Opportunities for you</h2>
+              <p className="text-sm text-muted-foreground">
+                {oppsNote || "Always confirm details on the official page."}
+              </p>
+            </div>
+            {oppsLoading && (
+              <p className="text-sm text-muted-foreground">
+                Finding opportunities for you. This can take up to 30 seconds...
+              </p>
+            )}
+            {oppsError && (
+              <div className="space-y-2">
+                <p className="text-sm text-red-500">{oppsError}</p>
+                <Button variant="outline" onClick={() => loadOpportunities(form.location)}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            {opps?.map((o) => (
+              <Card key={o.url}>
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle>{o.title}</CardTitle>
+                    <Badge variant="secondary" className="capitalize">
+                      {o.kind}
+                    </Badge>
+                  </div>
+                  <CardDescription>
+                    {o.org}
+                    {o.deadline ? ` · Deadline: ${o.deadline}` : ""}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <p>{o.reason}</p>
+                  <a
+                    href={o.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block underline underline-offset-4"
+                  >
+                    Open official page
+                  </a>
                 </CardContent>
               </Card>
             ))}
